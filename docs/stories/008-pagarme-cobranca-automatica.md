@@ -50,10 +50,27 @@ Critérios de aceite atendidos com evidência; testes da story passando; revisã
 
 ## Arquivos
 
-Preencher durante a implementação.
+Backend em `/Users/luizgustavoavila/orca/projects/allberto-backend`, branch `luizstay/feat-pagarme`:
+
+- `app/PaymentDrivers/PagarmePaymentDriver.php`: entrada de `tokenBilling()`.
+- `app/PaymentDrivers/Pagarme/TokenPayment.php`: cobrança automática, trava, registro/consulta de tentativa, retentativa, recorrência opcional, aviso e log.
+- `app/PaymentDrivers/Pagarme/InvoiceLock.php`: mesma trava Redis; aquisição sem espera para cobrança automática, espera anterior preservada no portal.
+- `app/PaymentDrivers/Pagarme/OrderPayment.php`: validação da charge e gravação transacional do Payment compartilhadas com o portal.
+- `app/PaymentDrivers/Pagarme/PortalPayment.php`: reutilização da gravação e bloqueio de tentativa `in_progress`.
+- `app/PaymentDrivers/Pagarme/Payload.php`: cartão salvo sem CVV e endereço opcional exclusivamente no fluxo automático.
+- `app/PaymentDrivers/Pagarme/ApiClient.php` e `ApiException.php`: consulta pontual, identificação segura de falha de transporte e mensagem genérica para 401/403.
+- `config/pagarme.php`: `recurrence_enabled`, desligada por padrão.
+- `tests/Pagarme/automatic.php`, `automatic.mjs`, `browser.mjs`, `pure.php` e `stub.mjs`: critérios da 008 e regressão 006/007 no stack local.
+- `tests/Pagarme/README.md`, `README-008.md` e `evidence-008.txt`: relatório por critério, comparação WHMCS, limites e saída da suíte.
+
+Nenhum arquivo do core foi alterado nesta story.
 
 ## Registro de mudanças
 
 - 28/11/2026: criada como rascunho a partir do [levantamento](../pagarme-mapeamento.md).
 - 28/11/2026: NO-GO do Fable (nota 6). Pedido e trava movidos para a 006; pré-condição de créditos; "Dado" com fatura Enviada; retorno do perdedor da trava e da tentativa bloqueada definido.
 - 28/11/2026: GO do Fable na revalidação (nota 8). Estado: pronta.
+
+- 28/11/2026: implementação no backend, commit local `51d01007acd4e008040f62b1b3c2d28ac2cf0ed3`. `tokenBilling()` cobra o cartão padrão sem CVV; usa trava sem espera, reconfere saldo, persiste tentativa e repete uma vez com a mesma chave em falha de transporte. Pago, análise e recusa compartilham a gravação aprovada da 007; recusa dispara `sendFailureMail` e log 9001. Nenhuma alteração no core.
+- 28/11/2026: decisões do coordenador aplicadas: endereço ausente/inválido omitido com aviso; `pagarme.recurrence_enabled` / `PAGARME_RECURRENCE_ENABLED` desligada por padrão, usando `meta.origin_charge_id` quando ligada; 401/403 com texto genérico. Créditos e pagamentos não aplicados permanecem obrigatoriamente desligados. O critério 4 foi interpretado como bloqueio de novo POST, permitindo GET de consulta do pedido anterior; consulta vazia/ambígua mantém bloqueio, captura confirmada ou análise é registrada sem nova cobrança.
+- 28/11/2026: comando completo solicitado executado com **exit 0 e 70 PASS** (22 grupos da 008), incluindo emissão recorrente Enviada e cron real, botão por API, dois processos concorrentes com aprovação e recusa, desconexões/timeouts reais, tentativa incerta e sua consulta, aviso de falha no transporte local, PENDING sem nova cobrança, endereço omitido, recorrência ligada/desligada e cobrança na emissão. Regressão 006/007 e auditorias sem PAN/CVV/chave em texto claro aprovadas; recursos Docker removidos. Evidência e comparação WHMCS em `tests/Pagarme/README-008.md` e `evidence-008.txt` no backend. Revisão da 008 ainda pendente; 009/010/011 não implementadas. Sem push, PR, release, deploy ou API real.
