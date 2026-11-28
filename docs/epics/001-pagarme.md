@@ -27,8 +27,8 @@ Ordem: 006, que entrega a base comum (pedido e trava por fatura); depois 007 e 0
 
 ## Forma de trabalho
 
-- Código no fork `allber-to/invoiceninja`, numa branch sobre a 5.13.49 (`15ea35e`). Só arquivos novos, mais dois do core: `app/Models/Gateway.php` e `app/Console/Kernel.php` (agendamento da conciliação). Revisa a ADR-006 pela [ADR-007](../architecture.md).
-- Decisão do proprietário (28/11/2026), substituindo a anterior: o Astra (GPT-6-Astra) escreve o código; Fable 5.2 e uma sessão independente do Astra revisam como CTO, conferindo paridade com o WHMCS; nenhuma story avança sem aprovação do CTO. O Opus coordena, roda os testes e confere evidências. O desenvolvimento segue sem depender do proprietário, exceto push, release, deploy e credenciais.
+- Código no fork `allber-to/invoiceninja`, numa branch sobre a 5.13.49 (`15ea35e`). Só arquivos novos, mais três do core: `app/Models/Gateway.php`, `app/Console/Kernel.php` (agendamento da conciliação) e `app/Services/Invoice/InvoiceService.php` (trava por fatura desde o cálculo do valor em todos os caminhos de auto-bill; adendo da ADR-007, story 008). Revisa a ADR-006 pela [ADR-007](../architecture.md).
+- Decisão do proprietário (28/11/2026), substituindo a anterior: o Astra (GPT-6-Astra) escreve o código; Fable 5.2 e uma sessão independente do Astra revisam como CTO (até a 007; a partir da 008, por nova decisão do proprietário, a revisão de CTO é do Opus com esforço alto e de uma sessão independente do Astra, sem o Fable), conferindo paridade com o WHMCS; nenhuma story avança sem aprovação do CTO. O Opus coordena, roda os testes e confere evidências. O desenvolvimento segue sem depender do proprietário, exceto push, release, deploy e credenciais.
 - Push, release e deploy só com autorização explícita do proprietário.
 - Nenhuma credencial no Git, em pacote ou em imagem.
 
