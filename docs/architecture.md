@@ -49,3 +49,13 @@ O proprietário autorizou a integração local antes da VPS. O fork `allber-to/i
 O projeto Compose `allberto-ninja-local` separa volumes e rede, publica apenas a API em loopback e mantém app, banco e Redis sem saída externa. O frontend real usa a API em uma porta distinta da prévia com fixtures. Segredos ficam em arquivo local ignorado e não são regenerados ao reiniciar.
 
 O smoke próprio verifica contratos reais, valores financeiros persistidos, PDF e e-mail em log, sem chamar resets da suíte upstream. A [arquitetura detalhada](architecture-local-backend.md) registra digests, critérios A1–A10 e limites; o [registro da fase](stories/002-local-backend.md) acompanha a execução. Esse ambiente não constitui uma configuração de produção.
+
+## ADR-007 — imagem própria do backend para o driver Pagar.me
+
+**Data:** 28/11/2026. **Estado:** aprovada pelo proprietário; implementação nas stories [006–011](epics/001-pagarme.md).
+
+O driver de pagamento do Invoice Ninja roda dentro do backend: o auto-bill chama `tokenBilling()` e a classe é resolvida pelo nome do provider. Um serviço externo teria de refazer cron, tentativas e portal. Por isso o Allberto deixa de publicar a imagem oficial sem customização (ADR-006).
+
+**Decisão:** imagem *overlay* `FROM` o mesmo digest oficial 5.13.49, acrescentando só o driver, as views do portal, uma migração que registra o gateway, o comando `pagarme:ensure-gateway` executado a cada subida e os arquivos alterados `app/Models/Gateway.php` e `app/Console/Kernel.php`. O código fica no fork `allber-to/invoiceninja`, numa branch sobre a 5.13.49, e altera só dois arquivos do core: `Gateway.php` e `app/Console/Kernel.php` (agendamento da conciliação); o pacote do overlay é publicado em release com SHA-256 e fixado no Dockerfile deste repositório, como já é feito com o frontend.
+
+**Consequências:** cada upgrade do upstream exige refazer o diff de `Gateway.php`, e da linha de `Kernel.php`, cobertos por verificação no build que falha se o gateway novo perder seus métodos ou a conciliação sair do agendador. A migração precisa invalidar o cache `gateways`, o gateway precisa continuar visível se o seeder rodar de novo e nada pode depender de asset novo em `public`, que é volume nomeado. Reverter é voltar ao digest oficial. Detalhes em [pagarme-mapeamento.md](pagarme-mapeamento.md), D1.

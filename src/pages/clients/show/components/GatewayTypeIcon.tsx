@@ -34,6 +34,7 @@ export const availableGatewayLogos = [
   'paypal_ppcp',
   'visa',
   'american_express',
+  'amex',
   'mastercard',
   'paypal_platform',
   'authorize',
@@ -59,6 +60,7 @@ export type GatewayLogoName =
   | 'paypal_ppcp'
   | 'visa'
   | 'american_express'
+  | 'amex'
   | 'mastercard'
   | 'paypal_platform'
   | 'authorize'
@@ -80,7 +82,7 @@ export type GatewayLogoName =
   | 'payware';
 
 interface Props {
-  name: GatewayLogoName;
+  name: string;
   style?: CSSProperties;
 }
 
@@ -95,6 +97,7 @@ export function GatewayTypeIcon(props: Props) {
         />
       );
 
+    case 'amex':
     case 'american_express':
       return (
         <img
@@ -283,6 +286,6 @@ export function GatewayTypeIcon(props: Props) {
       );
 
     default:
-      return <></>;
+      return <span>{props.name}</span>;
   }
 }
