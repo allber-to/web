@@ -16,6 +16,8 @@ As stories anteriores testam com a Pagar.me simulada. Esta valida o fluxo real n
 - Webhook cadastrado na Pagar.me apontando para `https://api.allber.to/payment_webhook/{company_key}/{company_gateway_id}`.
 - Cliente de teste com `auto_email_invoice` e `auto_bill` ligados; e-mails conferidos no log.
 - `NINJA_AUTO_BILL_TIME` conferido, lembrando que o horário é UTC (06:20 UTC = 03:20 em Brasília).
+- **Primeiro teste, impeditivo de produção:** confirmar o modelo da conta (PSP ou Gateway). Se PSP, o cartão novo no portal precisa trocar `card_token` no pedido por token → criar cartão → `card_id` antes de qualquer outro item (revisões CTO da 007).
+- Telefone do cliente: contas PSP podem exigir `customer` com telefone; registrar o resultado.
 - Matriz:
   1. cadastrar cartão;
   2. pagar com cartão novo;
@@ -54,3 +56,4 @@ Preencher durante a execução.
 - 28/11/2026: criada como rascunho a partir do [levantamento](../pagarme-mapeamento.md).
 - 28/11/2026: NO-GO do Fable (nota 6). Ambiente sem cliente real e publicação da 010 como pré-condição; timeout e chargeback só na simulação; disparo do cron definido; reversão fora da matriz; "Pronto" sem testes de código; horário UTC conferido.
 - 28/11/2026: GO do Fable na revalidação (nota 8). Estado: pronta.
+- 28/11/2026: incluído o teste impeditivo do modelo da conta (ressalva dos CTOs na 007).
