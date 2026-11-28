@@ -53,3 +53,4 @@ Preencher durante a implementação.
 
 - 28/11/2026: criada como rascunho a partir do [levantamento](../pagarme-mapeamento.md).
 - 28/11/2026: GO do Fable (nota 7) com correção: visibilidade garantida por comando a cada subida, não pela migração; critério com volume novo; verificação sem `phpunit`.
+- 28/11/2026: ressalvas da revisão da 009 fase A (`docs/reviews/opus-cto-009a-r2.md`, `astra-cto-009a-r2.md`) que entram nesta story: a verificação de build confere, na imagem e na arquitetura de produção, a fábrica numérica do Carbon via HTTP após aquecimento do FPM, `opcache.jit`, a assinatura de `PaymentApplicationDateResolver` resolvido por `app()`, o grupo de testes "009A R1 data contábil" e que o mapa Nginx de `tests/Pagarme/http.php` não vai para produção; o runbook registra que a trava por fatura exige Redis em todos os gateways e que a liberação no fim da requisição só vale em PHP-FPM (não usar Octane nem estorno em worker de fila).
