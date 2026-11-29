@@ -53,3 +53,4 @@ Todas as stories aceitas pelo revisor; matriz da 011 aprovada no sandbox com evi
 ## Andamento
 
 - 29/11/2026: stories 006, 007, 008 e 009 aprovadas pelos CTOs (código local no fork do backend, sem push). Próximas: 010 (imagem e deploy; publicar exige autorização do proprietário) e 011 (sandbox; exige chaves e configuração do webhook pelo proprietário).
+- 29/11/2026: story 010 aprovada pelos CTOs para o escopo local (imagem overlay com JIT desligado, pacote SHA-256 `5af6e14d…97f6`). Publicação aguarda as pré-condições do proprietário listadas na story. Próxima: 011 (sandbox), que depende de chaves e webhook do proprietário.

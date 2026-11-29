@@ -543,3 +543,147 @@ Falha em N1, N5 ou N7 é bloqueio.
 ### 16.8 Ordem
 
 Esta mudança entra no mesmo redeploy do backend previsto para o E9, depois do backup local. A publicação final do frontend continua aguardando a correção do campo numérico.
+
+## 17. Story 010 — imagem do backend Pagar.me (validação local)
+
+Data: 29/11/2026. Esta seção substitui a referência direta à imagem oficial nos Composes. **Nenhum release, push de código/imagem ou deploy foi realizado nesta rodada.** A autorização histórica da story 003 não autoriza a publicação desta entrega; os passos públicos abaixo dependem do proprietário.
+
+### 17.1 Pacote e build
+
+O fork do backend fornece `scripts/package-pagarme.py`. Ele lê um commit Git (padrão `HEAD`), compara com `15ea35e` e empacota somente os 28 arquivos aprovados: driver/helpers, views, configuração, migração, comandos e os três arquivos do core da ADR-007. Não lê alterações não commitadas. Rejeita qualquer caminho alterado contra `15ea35e` fora da lista do overlay, exceto `tests/` e `scripts/`; não ignora mudanças em `routes/`, `bootstrap/` ou `composer.json`. Ordenação, metadados tar e gzip são fixos; duas execuções do mesmo conteúdo produzem o mesmo SHA-256. Testes, `tests/Pagarme/http.php`, mapas Nginx, ambiente, Git e dependências não entram.
+
+Exemplo **local**, a partir do fork do backend, com o caminho do checkout de docs ajustado pelo operador:
+
+```sh
+python3 tests/Pagarme/package_check.py
+python3 scripts/package-pagarme.py /caminho/stingaree/deploy/easypanel/backend/overlay.tar.gz
+```
+
+O arquivo local é ignorado pelo Git. No checkout de docs/deploy:
+
+```sh
+export OVERLAY_SHA256=5af6e14d2f80713d673969d03fa19e3d59ac75930c4094987736920768fe97f6
+docker build --platform linux/arm64 \
+  --build-arg OVERLAY_URL= \
+  --build-arg OVERLAY_SHA256="$OVERLAY_SHA256" \
+  -t allberto-backend:010-arm64 deploy/easypanel/backend
+docker build --platform linux/amd64 \
+  --build-arg OVERLAY_URL= \
+  --build-arg OVERLAY_SHA256="$OVERLAY_SHA256" \
+  -t allberto-backend:010-amd64 deploy/easypanel/backend
+```
+
+O Dockerfile fixa os padrões `OVERLAY_URL=https://github.com/allber-to/invoiceninja/releases/download/pagarme-overlay-083bcde68-1/overlay.tar.gz` e `OVERLAY_SHA256=5af6e14d2f80713d673969d03fa19e3d59ac75930c4094987736920768fe97f6`. **Essa release está planejada e ainda não foi publicada: o build de produção só funciona depois da publicação autorizada pelo proprietário.** A URL identifica o conteúdo do overlay de `083bcde68`, que não mudou nesta correção. Conferir o SHA do arquivo público antes de qualquer build de produção.
+
+Os Composes não passam argumentos vazios nem dependem de `${OVERLAY_*:-}`: herdam os padrões do Dockerfile. Para teste local, usar os overrides explícitos acima ou `docker compose build --build-arg OVERLAY_URL= --build-arg OVERLAY_SHA256="$OVERLAY_SHA256" app`. URL vazia seleciona o pacote local ignorado pelo Git. Usar somente URL pública, sem token/credencial; SHA vazio ou divergente interrompe o build. A construção não recebe `APP_KEY`, senhas de banco nem chaves Pagar.me. O teste sem argumentos valida os defaults em estágio isolado sem rede; o teste completo local sobrescreve somente a URL e conserva o SHA padrão. Não simula uma release pública já existente.
+
+O Dockerfile usa o índice oficial `sha256:05efd0913eb0d72d0246ec96d6cb6adf5ac3d3e59b9b91514b9f64b892f21c92` (5.13.49). Antes de sobrepor, o estágio final confere SHA-256 dos originais `Gateway.php`, `InvoiceService.php` e `Kernel.php` contra `15ea35e`, falhando se a base mudar. O estágio de pacote confere o hash; só os arquivos extraídos passam à imagem final em `/var/www/html`, com dono `www-data:www-data`, arquivos 0644 e diretórios 0755, como observado na imagem oficial. O pacote e o verificador de build não ficam na imagem final. Nenhum asset do overlay depende do volume `public`.
+
+A imagem instala `zz-allberto-jit.ini` em `/usr/local/etc/php/conf.d`, com `opcache.jit="off"`, compartilhado por CLI e FPM. OPcache permanece habilitado. O build exige `ini_get('opcache.jit') === 'off'` e `opcache.enable=1`; reativar JIT faz o build falhar.
+
+O build executa PHP puro, sem banco ou PHPUnit: `class_exists` do driver, registro de `pagarme:ensure-gateway` no Artisan, métodos do gateway 9001, agendamento horário da conciliação e corpo real por `token_get_all` ignorando comentários/docblocks/espaços, trava em `InvoiceService::autoBill()` antes de atualizar/calcular e resolução/assinaturas de `PaymentApplicationDateResolver` via `app()`, incluindo instalar/restaurar o contorno de data. Qualquer falha encerra o build. Upgrades do upstream exigem rever os três arquivos do core e repetir os testes por arquitetura.
+
+### 17.2 Inicialização real
+
+O `/usr/local/bin/init.sh` foi lido executando a imagem oficial. Com o comando padrão `supervisord -c /etc/supervisor/supervisord.conf`, prepara `public`/`storage` e suas permissões; em `APP_ENV=production`, roda `migrate --force`, `cache:clear`, `ninja:design-update` e `optimize`. Só se não houver conta roda `db:seed --force` e `ninja:create-account`. O seeder oculta os gateways, inclusive o 9001 criado pela migração.
+
+`allberto-init` delega ao script original sem copiá-lo ou modificá-lo. O `PATH` seleciona um pequeno wrapper de `supervisord`: depois da inicialização original, executa `pagarme:ensure-gateway` como `www-data`; só com sucesso entrega o processo ao `/usr/bin/supervisord`. Assim cada subida reafirma registro/visibilidade e invalida o cache `gateways` depois dos seeders. Se `ensure-gateway` falhar, o wrapper termina antes do supervisor: PHP-FPM, filas e scheduler não sobem; com `restart: unless-stopped`, o container reinicia em laço e todo o backend fica indisponível. Parar o serviço e seguir a reversão da §17.4, preservando os volumes. Migração e limpeza de cache manuais não fazem parte da implantação. Manter `APP_ENV=production` e o comando padrão do container; comandos CLI avulsos continuam possíveis pelo entrypoint original.
+
+### 17.3 Restrições operacionais herdadas
+
+- **Redis é obrigatório em todos os gateways:** `InvoiceService::autoBill()` usa a trava Redis por fatura também fora da Pagar.me. App, scheduler e workers devem usar o mesmo Redis e namespace. Não substituir por cache em arquivo/array; manter os serviços e a configuração dos Composes.
+- **PHP-FPM é o runtime suportado.** O estorno pelo painel retém a trava até o término da requisição, depois da contabilização nativa. Não usar Octane nem executar estorno do driver em worker de fila. A lease não autoriza reaplicar dinheiro após interrupção; intenção pendente exige conciliação/conferência conforme o runbook da 009. Os workers oficiais para as demais rotinas permanecem como estão.
+- **Alertas usam o mailer padrão da aplicação**, via `Mail::to()`, e não o transporte particular da empresa. `MAIL_MAILER=log` apenas registra o alerta; entrega real exige configurar e testar o transporte padrão com o proprietário. Não interpretar sucesso local como entrega de e-mail. Configuração/credenciais SMTP ficam fora do Git e da imagem.
+- O contorno `Pagarme/ApplicationDateResolver.php` permanece necessário até revisão do defeito da fábrica numérica do Carbon. A aceitação inclui sonda HTTP com FPM aquecido e leitura de `opcache.jit`, além do grupo “009A R1 data contábil”. Não alterar vendor/core para ocultar o diagnóstico. A configuração definitiva da imagem própria é `opcache.jit="off"`, sem flag/montagem adicional, preservando OPcache. A homologação exige `jit.on=false`, OPcache ativo e **zero falhas** das duas fábricas; qualquer falha interrompe os testes. Manter o resolvedor da 009 como defesa. A imagem oficial usada na reversão conserva sua configuração original.
+- `tests/Pagarme/http.php` e o mapa `X-Pagarme-Test` existem somente na montagem descartável da suíte. O nginx de deploy e o pacote não os contêm. As sondas HTTP são copiadas apenas ao volume descartável e removidas após a verificação.
+
+### 17.4 Reversão para o digest oficial
+
+Antes de implantação real, fazer backup do banco e de `app_storage`, guardar a `APP_KEY` e registrar imagem/commit/configuração atuais. Para reverter, conservar **o mesmo projeto, ambiente e volumes**. Na oficial, `CompanyGateway::driver()` devolve `false` para Pagar.me: `AutoBillInvoice.php:114` consome a tentativa antes de acessar `token_billing` em `:121`. A falha pode ocorrer antes da rotina que desabilita auto-bill; ao atingir o limite, `AutoBillCron.php:59` (e demais consultas do cron) deixa de selecionar a fatura. Uma reversão longa pode consumir todas as tentativas.
+
+**Pausar o auto-bill antes da troca.** Suspender ações de cobrança/envio manual e integrações que emitem recorrências durante toda a janela. Parar o app com prazo para encerrar requisições/jobs em andamento; conferir pendências interrompidas antes de cobrar novamente. O modo temporário abaixo mantém só PHP-FPM, sem scheduler nem workers, inclusive após reinício; suspende também as demais rotinas de fila/cron. Não iniciar cron externo nem acionar auto-bill manualmente. No terminal do projeto (sempre com o mesmo `--env-file` e `-p`):
+
+```sh
+docker compose stop -t 90 app
+# Consulta sem iniciar init/supervisor; somente IDs, estado e contadores, sem credenciais.
+docker compose run --rm --no-deps -T --entrypoint php app <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+echo Illuminate\Support\Facades\DB::table('invoices')->where('is_deleted', false)->where('balance', '>', 0)
+    ->get(['id', 'company_id', 'auto_bill_enabled', 'auto_bill_tries'])->toJson() . PHP_EOL;
+PHP
+```
+
+Guardar a saída junto ao backup operacional privado para comparar ao restaurar. Se o wrapper já falha, esse comando avulso continua sem executá-lo. Acrescentar um arquivo Compose temporário, por exemplo `rollback.yml`:
+
+```yaml
+services:
+  app:
+    build: !reset null
+    image: invoiceninja/invoiceninja-debian@sha256:05efd0913eb0d72d0246ec96d6cb6adf5ac3d3e59b9b91514b9f64b892f21c92
+    command: ["php-fpm", "-F"]
+```
+
+Executar, com o mesmo `--env-file` e nome de projeto utilizados na subida:
+
+```sh
+docker compose -f compose.yml -f rollback.yml up -d --no-build --wait
+```
+
+Confirmar com `docker compose -f compose.yml -f rollback.yml top app` que só há FPM, sem `supervisord`, `artisan` ou scheduler. Alternativamente, substituir o bloco `app.build` pelo `app.image` e `command` acima no Compose e redeployar; não omitir a pausa. Não executar `down --volumes`, `migrate:rollback`, reset de banco nem apagar a linha do gateway. Nesse modo a imagem oficial serve HTTP pelo FPM com os dados existentes; faturas, pagamentos, configurações e histórico permanecem. O gateway Pagar.me deixa de operar porque a classe/métodos não existem na imagem oficial; seu registro pode continuar no banco/lista. Cobranças, webhook e conciliação Pagar.me ficam indisponíveis, inclusive eventos ocorridos durante a reversão. Ao restaurar a imagem própria, manter temporariamente `command: ["php-fpm", "-F"]` num override separado, removendo o override de imagem oficial. Conferir eventos, pagamentos em análise, intenções incertas, jobs pendentes e os contadores do backup antes de retomar cobranças; não reenfileirar uma cobrança sem conciliação. Repetir a consulta acima para comparar. Para zerar as tentativas **somente das faturas revisadas, da empresa selecionada**, sem alterar a habilitação (preencher IDs numéricos locais a partir da consulta; os padrões abaixo recusam execução):
+
+```sh
+docker compose exec -T app php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$companyId = 0; // preencher com a empresa revisada
+$invoiceIds = []; // preencher apenas IDs conferidos no backup e na conciliação
+if ($companyId <= 0 || !$invoiceIds) { fwrite(STDERR, 'Preencha empresa e faturas revisadas.' . PHP_EOL); exit(1); }
+$query = App\Models\Invoice::query()->where('company_id', $companyId)->whereIn('id', $invoiceIds)
+    ->where('is_deleted', false)->where('balance', '>', 0);
+if ($query->count() !== count(array_unique($invoiceIds))) { fwrite(STDERR, 'Seleção divergente; parar.' . PHP_EOL); exit(1); }
+echo 'Faturas restauradas: ' . $query->update(['auto_bill_tries' => 0]) . PHP_EOL;
+PHP
+```
+
+O comando altera apenas `auto_bill_tries`: mantém `auto_bill_enabled` tanto `false` quanto `true`, estados exercitados pelo teste local. Não habilitar faturas que já estavam desabilitadas antes da reversão nem zerar globalmente o contador. Se alguma habilitação mudou durante a janela, conferir a consulta salva antes da reversão e tratar a restauração individualmente; este reset não a restaura automaticamente. Só após essa conferência remover o override de pausa e subir com o comando padrão `supervisord -c /etc/supervisor/supervisord.conf`: o wrapper volta a executar `ensure-gateway` antes de liberar FPM/filas/cron. Validar saúde e lista de gateways e, então, liberar as ações manuais. Esse procedimento não desfaz migrações.
+
+Na validação, cada arquitetura usou projeto/volumes descartáveis do Compose local: oficial → imagem própria → reinício → oficial, preservando fatura de 100, pagamento de 25 e saldo de 75 por API. Também houve subida da imagem própria com banco vazio, seguida de reinício. Os volumes antigos de `allberto-ninja-local` não foram alterados.
+
+### 17.5 Evidência e reprodução
+
+No backend: `tests/Pagarme/evidence-010.txt`. `python3 tests/Pagarme/image_check.py arm64` e `... amd64` executam o ciclo de vida e as sondas nas imagens locais acima. As portas 8017/8018 ficam restritas a loopback; o app fica em rede interna. Esses testes recusam projetos preexistentes e removem somente seus próprios volumes.
+
+`python3 tests/Pagarme/fpm_check.py` executa a sonda isolada de Carbon nas duas arquiteturas, com o PHP-FPM/configuração da própria imagem e nginx descartável em loopback, sem banco nem bootstrap Laravel. Na entrega anterior, em cada arquitetura foram feitas 20 requisições/20.000 chamadas às duas fábricas, com `opcache.jit=tracing`, ativo; nenhuma falha nessa sonda isolada e o contorno retornou a data esperada. **Isso não elimina o defeito herdado:** no arm64 aquecido pela suíte de negócio, a sonda adicional reproduziu `ArgumentCountError` nas 200.000 chamadas; o contorno manteve a data correta. No amd64 emulado houve HTTP 500 intermitente na aplicação/sonda com bootstrap Laravel, inclusive um na imagem oficial; não foi estabelecida causa nem feita correção de runtime/core. O grupo “009A R1 data contábil” passou também no amd64 por CLI. A suíte completa 006–009 passou no arm64 (177 PASS, 14 tokenizações interceptadas); não foi repetida inteira no amd64.
+
+**Diagnóstico R1 (amd64 emulado):** com a configuração padrão de JIT, os ciclos 2–4 e o grupo contábil passaram, mas a sonda HTTP terminou com 500 (exit 1; causa não identificada no log sanitizado). Na versão R1, com `python3 tests/Pagarme/image_check.py amd64 --jit-off` (opção removida na R2, que exige o padrão da imagem), montagem temporária de `opcache.jit="off"`, a execução final inteira terminou com exit 0: volumes existente/novo, reinício, reversão, reset restrito do runbook, grupo contábil e 20 requisições/20.000 chamadas sem falhas. O FPM confirmou `opcache.jit=off` e `jit.on=false`. Dados foram comparados com a oficial na preparação/reversão. Isso sugere relação com JIT/emulação, **não prova a causa nem substitui a homologação em amd64 nativo**. Nenhuma mudança foi aplicada à imagem em produção. A R2 configura JIT desligado na nova imagem local, sem alterar core/vendor.
+
+**Validação R2:** builds arm64/amd64 e negativo com JIT reativado aprovados. Ciclos 2–4, reset preservando habilitação `false/true` e sonda passaram em ambas as arquiteturas, sem flag de JIT: 200.000 chamadas/20 HTTP por arquitetura, zero falhas, `jit.on=false`, OPcache ativo. No arm64, a suíte completa 006–009 terminou com exit 0/178 PASS/14 tokenizações interceptadas; sonda no mesmo FPM aquecido, sem reinício, novamente zero falhas em 200.000 chamadas (três processos observados). Nove negativos do verificador passaram por arquitetura, incluindo as assinaturas de `resolve` e `resolveTimestamp`. A emulação amd64 continua sem substituir homologação nativa.
+
+**Custo local R2, arm64:** `python3 tests/Pagarme/image_check.py arm64 --benchmark`, somente FPM, mesmo banco com uma fatura/pagamento, ordem off/tracing/tracing/off. Reinício a cada rodada, 15 GETs de aquecimento e 30 medidas por endpoint/rodada, total de 60 por modo/endpoint. Todos HTTP 200. OPcache ativo nos dois modos; JIT confirmado por HTTP. Medidas sem outras validações concorrentes:
+
+| GET | Latência média JIT ligado → desligado (ms) | CPU app por requisição ligado → desligado (ms) |
+|---|---:|---:|
+| `statics` | 31,298 → 33,567 | 25,070 → 27,345 |
+| `invoices?per_page=100` | 16,624 → 17,799 | 12,740 → 13,935 |
+| `payments?per_page=100` | 16,032 → 17,289 | 12,369 → 13,679 |
+
+Latência inclui loopback/JSON no cliente; CPU vem de `usage_usec` do cgroup do app, sem MySQL/nginx/cliente, incluindo instrumentação/healthchecks. Desligar JIT custou aproximadamente 7–8% de latência (1,2–2,3 ms) e 9–11% de CPU nesta amostra pequena; não extrapolar para produção ou cálculo intensivo. Valores por rodada, mediana e p95 estão na evidência. O override `tracing` existe só no container descartável do benchmark; a imagem entregue mantém `off`.
+
+`PAGARME_TEST_IMAGE=allberto-backend:010-arm64 python3 tests/Pagarme/run.py` executa a regressão 006–009 com o código da imagem, montando somente os testes e o stub. Indicar `PLAYWRIGHT_MODULE` se necessário. As requisições de cartão são interceptadas; o backend acessa somente o stub na rede interna. O runner baixa apenas o JavaScript público de tokenização, não chama a API real. Nenhuma credencial real foi utilizada.
+
+**Critério 5, classificação R1:** o relatório sanitizado `tests/Pagarme/credentials-010-r1.md` do backend agrupa todos os 650 achados arm64/648 amd64 por regra, caminho, tipo, linhas e contagem. A identidade com a base oficial foi reconferida byte a byte. Metadados públicos, código e placeholders são distinguidos de fixtures/exemplos opacos; todos os grupos não claramente inócuos estão marcados como **pendentes**, inclusive chaves distribuídas com Chromium e token Codecov. Nenhum valor foi impresso ou validado externamente. Os quatro achados adicionais de metadata/histórico são identificadores públicos `GPG_KEYS` herdados. Compactados aninhados não foram examinados pela varredura original. Antes do deploy, o proprietário deve registrar **decisão explícita sobre os achados herdados e o aceite do risco residual da imagem oficial**, referenciando essa classificação sanitizada (429 ocorrências inócuas e 221 arm64/219 amd64 pendentes), ou exigir saneamento. A decisão segue pendente; não declarar “imagem sem credenciais”. As duas propostas de redação dos CTOs estão registradas na story; o critério 5 permanece inalterado.
+
+### 17.6 Publicação — somente após autorização do proprietário
+
+Lista consolidada dos pareceres R1 e [Opus R2](reviews/opus-cto-010-r2.md)/[Astra R2](reviews/astra-cto-010-r2.md), **sem executar publicação nesta rodada**:
+
+1. Revisar correções/evidências com os CTOs; obter decisão explícita do proprietário sobre os achados herdados, com aceite do risco residual da imagem oficial referenciado à classificação sanitizada (ou exigir saneamento), e confirmar a arquitetura real da VPS. Homologar a imagem exata com a configuração definitiva **JIT desligado em CLI/FPM, OPcache preservado, `jit.on=false` e zero falhas do Carbon após a suíte**, sem override. Se amd64, **HTTP 500 sem diagnóstico bloqueia o deploy**: executar suíte 006–009 completa, ciclos dos critérios 2–4 repetidos em amd64 nativo, HTTP após aquecimento pelos fluxos reais, sonda JIT/Carbon e grupo contábil, comparando com a imagem oficial. Também ler os logs do backend atual procurando `BindingResolutionException` e demais falhas. Ocorrer na oficial ou passar em emulação não prova segurança.
+2. Obter autorização do proprietário para push/release/deploy. Publicar a release planejada do fork com pacote exato, commit de origem e SHA-256; conferir o SHA do arquivo público. URL/SHA já fixados no Dockerfile; se o artefato aprovado mudar, revisar ambos. Registrar o digest da imagem e da base/arquitetura homologadas; commitar docs/deploy antes da publicação autorizada.
+3. Fazer backup do banco e de `app_storage`, guardar a `APP_KEY` fora do painel e preparar a reversão com auto-bill pausado. Confirmar que o EasyPanel aceita `!reset`; se não aceitar, substituir `build` por `image` e aplicar o comando de pausa conforme §17.4. Nenhum desses passos foi presumido verificado.
+4. Só depois autorizar configuração/deploy no EasyPanel, confirmar o primeiro build no próprio ambiente com suporte BuildKit a `RUN --mount`/`COPY --chmod` e verificar saúde, migração, gateway, preservação de dados e ausência do endpoint/mapa de testes.
+5. Receber chaves de sandbox fora do Git, configurar webhook, executar a matriz da story 011 e validar **entrega real de e-mail pelo mailer padrão**. Chaves de produção, política de auto-bill/recorrência e transporte de e-mail exigem configuração e validação próprias; sucesso com `MAIL_MAILER=log` não comprova entrega.

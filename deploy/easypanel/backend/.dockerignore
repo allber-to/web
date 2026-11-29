@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!entrypoint.sh
+!supervisord
+!verify.php
+!zz-allberto-jit.ini
+!overlay.tar.gz

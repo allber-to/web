@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd /var/www/html
+runuser -u www-data -- php artisan pagarme:ensure-gateway
+exec /usr/bin/supervisord "$@"

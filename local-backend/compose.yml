@@ -1,7 +1,8 @@
 name: allberto-ninja-local
 services:
   app:
-    image: invoiceninja/invoiceninja-debian@sha256:05efd0913eb0d72d0246ec96d6cb6adf5ac3d3e59b9b91514b9f64b892f21c92
+    build:
+      context: ../deploy/easypanel/backend
     restart: "no"
     env_file: .env
     volumes:
