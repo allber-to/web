@@ -49,3 +49,7 @@ Todas as stories aceitas pelo revisor; matriz da 011 aprovada no sandbox com evi
 - Pendente conta como pago e dispara "fatura paga" (D2 do levantamento).
 - Estorno com falha marcado como feito pelo Ninja (009).
 - Upgrade do upstream exige refazer o diff de `Gateway.php` (010).
+
+## Andamento
+
+- 29/11/2026: stories 006, 007, 008 e 009 aprovadas pelos CTOs (código local no fork do backend, sem push). Próximas: 010 (imagem e deploy; publicar exige autorização do proprietário) e 011 (sandbox; exige chaves e configuração do webhook pelo proprietário).
