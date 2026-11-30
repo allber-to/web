@@ -32,7 +32,7 @@ import { InfoCard } from '$app/components/InfoCard';
 import { ChevronDown } from '$app/components/icons/ChevronDown';
 import { Icon } from '$app/components/icons/Icon';
 import { Modal } from '$app/components/Modal';
-import { GatewayLogoName, GatewayTypeIcon } from './GatewayTypeIcon';
+import { GatewayTypeIcon } from './GatewayTypeIcon';
 
 interface Props {
   client: Client;
@@ -206,9 +206,7 @@ export function Gateways(props: Props) {
                     </div>
 
                     <div className="flex items-center space-x-2">
-                      <GatewayTypeIcon
-                        name={token.meta.brand as GatewayLogoName}
-                      />
+                      <GatewayTypeIcon name={token.meta.brand} />
 
                       <div
                         className="flex items-center"

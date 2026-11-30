@@ -169,6 +169,7 @@ export function SystemLog() {
   ];
 
   const types: Category[] = [
+    { id: 9001, name: 'Pagar.me' },
     { id: 300, name: t('paypal') },
     { id: 301, name: t('payment_type_stripe') },
     { id: 302, name: t('ledger') },

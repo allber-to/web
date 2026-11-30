@@ -495,9 +495,10 @@ export function Create() {
         <div className="flex flex-wrap gap-4">
           {filteredGateways.map(
             (gateway, index) =>
-              availableGatewayLogos.includes(
-                getGatewayNameByKey(gateway.key)
-              ) && (
+              (gateway.provider === 'Pagarme' ||
+                availableGatewayLogos.includes(
+                  getGatewayNameByKey(gateway.key)
+                )) && (
                 <Card
                   key={index}
                   className="w-52 shadow-sm"
@@ -508,16 +509,22 @@ export function Create() {
                       className="flex justify-center items-center border-b w-full h-28"
                       style={{ borderColor: colors.$20 }}
                     >
-                      <GatewayTypeIcon
-                        name={
-                          getGatewayNameByKey(gateway.key) as GatewayLogoName
-                        }
-                        style={{
-                          width:
-                            getGatewayWidth(getGatewayNameByKey(gateway.key)) ||
-                            150,
-                        }}
-                      />
+                      {gateway.provider === 'Pagarme' ? (
+                        <span role="img" aria-label="Pagar.me" className="text-3xl font-semibold">
+                          pagar.me
+                        </span>
+                      ) : (
+                        <GatewayTypeIcon
+                          name={
+                            getGatewayNameByKey(gateway.key) as GatewayLogoName
+                          }
+                          style={{
+                            width:
+                              getGatewayWidth(getGatewayNameByKey(gateway.key)) ||
+                              150,
+                          }}
+                        />
+                      )}
                     </div>
 
                     <div

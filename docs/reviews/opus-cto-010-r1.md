@@ -1,0 +1,14 @@
+# Revisão CTO Opus — story 010 (rodada 1)
+
+**Data:** 29/11/2026. **Modelo:** Opus 5.5, esforço alto, só leitura. **Objeto:** backend `f759c94` e working tree de deploy/docs. **Veredito:** APROVADO COM RESSALVAS, com três correções obrigatórias.
+
+**Critérios:** 1 atendido (`Dockerfile:7,11`, recusa de SHA errado nas duas arquiteturas, `evidence-010.txt:39`; dono www-data, 0644/0755, ARG só no estágio intermediário). 2 atendido (seeder oculta o 9001, `ensure-gateway` restaura, `evidence-010.txt:64-67,118`; no volume existente o `cache:clear` do `init.sh` já limpa, sem isolar o comando). 3 atendido (`:116,119`). 4 atendido para a API (`image_check.py:135-139`); portal ignora gateway sem driver (`PaymentMethod.php:151`). 5 atendido para o que é nosso; as ~650 ocorrências estão em arquivos idênticos byte a byte ao digest oficial, aceitáveis como herança; reescrever o critério como "nenhuma credencial acrescentada". Pacote com 28 arquivos (8 fixos, 15 do driver, 5 views), determinístico (`package-pagarme.py:44-57`).
+
+**Correções obrigatórias:**
+1. Fixar URL e SHA do pacote como padrão do ARG no `Dockerfile` (como o frontend) e remover `${OVERLAY_*:-}` dos dois Composes (vazio sobrescreve o padrão). Teste: build sem variáveis usa o SHA fixado; pacote alterado falha.
+2. Provar que `verify.php` falha: exit 1 com `Gateway.php` sem 9001, sem a linha `pagarme:reconcile`, com `refresh()` antes da trava, com assinatura do resolvedor alterada; acrescentar `class_exists(PagarmePaymentDriver)` e registro do comando `pagarme:ensure-gateway`.
+3. Runbook §17.4: na imagem oficial `driver()` devolve `false` e o auto-bill lança após contar a tentativa (`AutoBillInvoice.php:114,121`); reversão longa esgota tentativas e tira faturas do cron (`AutoBillCron.php:59`). Mandar pausar o auto-bill durante a reversão e conferir tentativas ao restaurar.
+
+**Pré-condições para publicar:** arquitetura da VPS confirmada; se amd64, os HTTP 500 bloqueiam até diagnóstico (provável QEMU+JIT, não provado): `image_check.py` e suíte 006–009 completa em amd64 nativo, com repetições sem 500, comparando com a imagem oficial, e leitura dos logs do backend atual procurando `BindingResolutionException`; release com SHA conferido no arquivo público; backup do banco e de `app_storage` e `APP_KEY` guardada; EasyPanel aceita `!reset` (senão, trocar `build` por `image`); chaves de sandbox, webhook, matriz da 011 e e-mail real.
+
+**Ressalvas:** falha do `ensure-gateway` reinicia o container em laço e derruba todo o backend (aceitável; runbook deve dizer e apontar para a reversão); empacotador ignora em silêncio mudanças em `routes/`, `bootstrap/`, `composer.json` (`package-pagarme.py:40`) — rejeitar qualquer caminho fora de `tests/` e `scripts/`; conferir hash dos três arquivos do core da imagem oficial contra `15ea35e` antes de sobrepor num upgrade; `ArgumentCountError` do Carbon segue acompanhado; Compose não mexe em rede, domínio nem banco.
